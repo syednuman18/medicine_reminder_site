@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Medicine Reminder</title>
+  <style>
+    :root{--bg:#f4f7fb;--card:#ffffff;--accent:#4f46e5;--muted:#6b7280;--danger:#ef4444}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial; margin:0; background:linear-gradient(180deg,var(--bg),#eef2ff); color:#111827}
+    .container{max-width:900px;margin:32px auto;padding:24px; display:none} /* hidden until login */
+    header{display:flex;align-items:center;gap:16px;justify-content:space-between}
+    h1{margin:0;font-size:1.6rem}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+
+    form{display:grid;grid-template-columns:1fr 160px 140px 120px;gap:12px;align-items:end}
+    label{font-size:0.85rem;color:var(--muted)}
+    input,button,select{padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:0.95rem}
+    .row{display:flex;gap:12px}
+    .btn{background:var(--accent);color:white;border:none;cursor:pointer}
+    .btn.secondary{background:#efefef;color:#111;border:1px solid #ddd}
+    .btn.danger{background:var(--danger);color:white;border:none}
+
+    .list{margin-top:18px;display:grid;gap:10px}
+    .reminder{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:10px;border:1px solid #eef2ff}
+    .meta{display:flex;gap:12px;align-items:center}
+    .pill{padding:6px 10px;border-radius:999px;background:#f3f4ff;color:var(--accent);font-weight:600}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .empty{padding:28px;text-align:center;color:var(--muted)}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.5);display:none;align-items:center;justify-content:center;z-index:40}
+    .modal{background:var(--card);padding:22px;border-radius:12px;max-width:420px;width:92%;box-shadow:0 20px 50px rgba(2,6,23,0.35);text-align:center}
+    .modal h2{margin:6px 0 10px}
+    .modal p{margin:0 0 16px;color:var(--muted)}
+    .modal .actions{display:flex;gap:10px;justify-content:center}
+
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.9rem}
+    .auth-links{display:flex;justify-content:space-between;margin-top:12px;font-size:0.85rem}
+    .auth-link{cursor:pointer;color:var(--accent)}
+
+    @media (max-width:720px){form{grid-template-columns:1fr;}
+      .row{flex-direction:column}
+    }
+  </style>
+</head>
+<body>
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal-backdrop" style="display:flex">
+    <div class="modal">
+      <h2 id="authTitle">🔐 Login</h2>
+      <p id="authDesc">Enter your login ID and password</p>
+      <input id="authId" placeholder="Login ID" style="width:100%;margin-bottom:10px" />
+      <input id="authPwd" type="password" placeholder="Password" style="width:100%;margin-bottom:16px" />
+      <div class="actions">
+        <button id="btnAuth" class="btn">Continue</button>
+      </div>
+      <div class="auth-links">
+        <span id="switchAuthMode" class="auth-link">Create new account</span>
+        <span id="resetAccounts" class="auth-link" style="color:var(--danger)">Reset All Accounts</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div class="container" id="appContainer">
+    <header>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="card" style="padding:10px 14px;border-radius:10px;">💊</div>
+        <div>
+          <h1>Medicine Reminder</h1>
+          <div class="small">Add reminders and get a loud alarm + popup when it's time.</div>
+        </div>
+      </div>
+      <div>
+        <button id="btnSwitchAccount" class="btn secondary" style="margin-right:8px">Switch Account</button>
+        <button id="btnLogout" class="btn secondary">Logout</button>
+      </div>
+    </header>
+
+    <section class="card" style="margin-top:18px">
+      <form id="reminderForm">
+        <div>
+          <label for="medName">Medicine name</label>
+          <input id="medName" required placeholder="e.g. Paracetamol 500mg" />
+        </div>
+        <div>
+          <label for="datetime">When</label>
+          <input id="datetime" type="datetime-local" required />
+        </div>
+        <div>
+          <label for="repeat">Repeat</label>
+          <select id="repeat" aria-label="repeat">
+            <option value="none">No repeat</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+        <div style="align-self:end">
+          <button class="btn" type="submit">Add reminder</button>
+        </div>
+      </form>
+
+      <div class="list" id="reminderList" aria-live="polite"></div>
+      <div class="empty" id="emptyMsg">No reminders yet — add one above.</div>
+    </section>
+
+    <footer>Reminders and login details are stored locally in your browser.</footer>
+  </div>
+
+  <!-- Reminder Modal -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal" role="document">
+      <div style="font-size:44px">💊</div>
+      <h2 id="modalTitle">Time to take your medicine</h2>
+      <p id="modalText"></p>
+      <div class="actions">
+        <button id="btnTaken" class="btn">Taken</button>
+        <button id="btnSnooze" class="btn secondary">Snooze 5 min</button>
+        <button id="btnDismiss" class="btn secondary">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- LOGIN / SIGNUP ---
+    const authModal = document.getElementById('authModal');
+    const authTitle = document.getElementById('authTitle');
+    const authDesc = document.getElementById('authDesc');
+    const authId = document.getElementById('authId');
+    const authPwd = document.getElementById('authPwd');
+    const btnAuth = document.getElementById('btnAuth');
+    const switchAuthMode = document.getElementById('switchAuthMode');
+    const resetAccounts = document.getElementById('resetAccounts');
+    const btnSwitchAccount = document.getElementById('btnSwitchAccount');
+    const btnLogout = document.getElementById('btnLogout');
+    const appContainer = document.getElementById('appContainer');
+
+    let mode = "login"; // or "signup"
+    let currentUser = null;
+
+    // Get all users from localStorage
+    function getAllUsers() {
+      try {
+        const users = localStorage.getItem('md_users');
+        return users ? JSON.parse(users) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    // Save all users to localStorage
+    function saveAllUsers(users) {
+      localStorage.setItem('md_users', JSON.stringify(users));
+    }
+
+    function showAuth(){
+      const users = getAllUsers();
+      const userCount = Object.keys(users).length;
+      
+      if(userCount > 0) {
+        mode = "login";
+        authTitle.textContent = "🔐 Login";
+        authDesc.textContent = "Enter your login ID and password";
+        switchAuthMode.textContent = "Create new account";
+      } else {
+        mode = "signup";
+        authTitle.textContent = "🆕 Create Account";
+        authDesc.textContent = "Set a new login ID and password";
+        switchAuthMode.textContent = "Back to login";
+      }
+      
+      authId.value = "";
+      authPwd.value = "";
+      authModal.style.display = "flex";
+      appContainer.style.display = "none";
+    }
+
+    function loginUser(id) {
+      currentUser = id;
+      authModal.style.display = "none";
+      appContainer.style.display = "block";
+      load(); // Load reminders for this user
+    }
+
+    btnAuth.addEventListener('click', ()=>{
+      const id = authId.value.trim();
+      const pwd = authPwd.value.trim();
+      if(!id || !pwd){ alert("Please enter both ID and password."); return; }
+
+      const users = getAllUsers();
+
+      if(mode === "signup"){
+        if(users[id]) {
+          alert("This login ID already exists. Please choose a different one.");
+          return;
+        }
+        
+        users[id] = pwd;
+        saveAllUsers(users);
+        alert("Account created successfully!");
+        loginUser(id);
+      } else {
+        if(users[id] && users[id] === pwd){
+          loginUser(id);
+        } else {
+          alert("Invalid credentials. Try again.");
+        }
+      }
+    });
+
+    switchAuthMode.addEventListener('click', ()=>{
+      const users = getAllUsers();
+      const userCount = Object.keys(users).length;
+      
+      if(mode === "login") {
+        mode = "signup";
+        authTitle.textContent = "🆕 Create Account";
+        authDesc.textContent = "Set a new login ID and password";
+        switchAuthMode.textContent = userCount > 0 ? "Back to login" : "";
+      } else {
+        mode = "login";
+        authTitle.textContent = "🔐 Login";
+        authDesc.textContent = "Enter your login ID and password";
+        switchAuthMode.textContent = "Create new account";
+      }
+    });
+
+    resetAccounts.addEventListener('click', ()=>{
+      if(confirm("Are you sure you want to reset ALL accounts? This will delete all user accounts and reminders.")) {
+        localStorage.removeItem('md_users');
+        // Remove all user-specific reminder data
+        Object.keys(localStorage).forEach(key => {
+          if (key.startsWith('md_reminders_')) {
+            localStorage.removeItem(key);
+          }
+        });
+        alert("All accounts and reminders have been deleted.");
+        showAuth();
+      }
+    });
+
+    btnSwitchAccount.addEventListener('click', ()=>{
+      showAuth();
+    });
+
+    btnLogout.addEventListener('click', ()=>{
+      currentUser = null;
+      showAuth();
+    });
+
+    // Always show auth popup on page load
+    showAuth();
+
+    // --- REMINDER APP ---
+    const form = document.getElementById('reminderForm');
+    const medName = document.getElementById('medName');
+    const datetime = document.getElementById('datetime');
+    const repeat = document.getElementById('repeat');
+    const listEl = document.getElementById('reminderList');
+    const emptyMsg = document.getElementById('emptyMsg');
+
+    const modal = document.getElementById('modalBackdrop');
+    const modalText = document.getElementById('modalText');
+    const btnTaken = document.getElementById('btnTaken');
+    const btnSnooze = document.getElementById('btnSnooze');
+    const btnDismiss = document.getElementById('btnDismiss');
+
+    let reminders = [];
+    let currentAlarm = null;
+    let audioCtx, oscillator, gainNode;
+
+    function load() {
+      if (!currentUser) return;
+      
+      try{
+        const raw = localStorage.getItem(md_reminders_${currentUser});
+        reminders = raw ? JSON.parse(raw) : [];
+      }catch(e){reminders = []}
+      renderList();
+    }
+    
+    function save(){ 
+      if (!currentUser) return;
+      localStorage.setItem(md_reminders_${currentUser}, JSON.stringify(reminders)); 
+    }
+
+    form.addEventListener('submit', e=>{
+      e.preventDefault();
+      const med = medName.value.trim();
+      const timeVal = datetime.value;
+      if(!med || !timeVal){ alert('Please enter name and time'); return; }
+      const obj = { id: Date.now().toString(36), med, timeISO: new Date(timeVal).toISOString(), repeat: repeat.value, active:true, lastTriggeredISO:null };
+      reminders.push(obj); save(); renderList(); form.reset();
+    });
+
+    function renderList(){
+      listEl.innerHTML = '';
+      if(reminders.length === 0){ emptyMsg.style.display='block'; return } else emptyMsg.style.display='none';
+      reminders.sort((a,b)=> new Date(a.timeISO)-new Date(b.timeISO));
+      reminders.forEach(r=>{
+        const row = document.createElement('div'); row.className='reminder';
+        const left = document.createElement('div'); left.className='meta';
+        const pill = document.createElement('div'); pill.className='pill'; pill.textContent = r.med.split(' ').slice(0,2).join(' ');
+        const txt = document.createElement('div');
+        const when = new Date(r.timeISO);
+        txt.innerHTML = <div style="font-weight:600">${r.med}</div><div class="small">${when.toLocaleString()} • ${r.repeat==='daily'?'Repeats daily':''} ${r.active? '': ' • inactive'}</div>;
+        left.appendChild(pill); left.appendChild(txt);
+        const controls = document.createElement('div');
+        controls.innerHTML = `
+          <button class="btn secondary" title="Edit">Edit</button>
+          <button class="btn secondary" title="Delete">Delete</button>
+        `;
+        const [editBtn, delBtn] = controls.querySelectorAll('button');
+        editBtn.addEventListener('click', ()=> editReminder(r.id));
+        delBtn.addEventListener('click', ()=> { if(confirm('Delete this reminder?')){ reminders = reminders.filter(x=>x.id!==r.id); save(); renderList(); } });
+        row.appendChild(left); row.appendChild(controls);
+        listEl.appendChild(row);
+      })
+    }
+
+    function editReminder(id){
+      const r = reminders.find(x=>x.id===id); if(!r) return;
+      medName.value = r.med;
+      const local = new Date(r.timeISO);
+      const tzOffset = local.getTimezoneOffset();
+      const adjusted = new Date(local.getTime() - tzOffset*60000);
+      const isoLocal = adjusted.toISOString().slice(0,16);
+      datetime.value = isoLocal;
+      repeat.value = r.repeat;
+      reminders = reminders.filter(x=>x.id!==id); save(); renderList();
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+
+    function initAudio(){
+      try{
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        gainNode = audioCtx.createGain(); gainNode.gain.value = 0.15; gainNode.connect(audioCtx.destination);
+      }catch(e){audioCtx = null}
+    }
+    function startBeep(){
+      if(!audioCtx) initAudio();
+      if(!audioCtx) return;
+      oscillator = audioCtx.createOscillator(); oscillator.type = 'sine'; oscillator.frequency.value = 880;
+      oscillator.connect(gainNode);
+      oscillator.start();
+      let f = 880;
+      const ramp = setInterval(()=>{ f = f===880?1100:880; oscillator.frequency.setValueAtTime(f, audioCtx.currentTime); }, 500);
+      oscillator._ramp = ramp;
+    }
+    function stopBeep(){ if(!oscillator) return; clearInterval(oscillator._ramp); oscillator.stop(); oscillator.disconnect(); oscillator=null; }
+
+    function showModal(rem){
+      modalText.textContent = ${rem.med}\nScheduled at: ${new Date(rem.timeISO).toLocaleString()};
+      modal.style.display='flex';
+      currentAlarm = rem.id;
+      if(navigator.vibrate) navigator.vibrate([300,150,300]);
+      if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+      startBeep();
+    }
+    function hideModal(){ modal.style.display='none'; stopBeep(); currentAlarm = null; }
+
+    btnTaken.addEventListener('click', ()=>{
+      if(!currentAlarm) return hideModal();
+      const idx = reminders.findIndex(x=>x.id===currentAlarm); if(idx===-1) return hideModal();
+      const r = reminders[idx];
+      r.lastTriggeredISO = new Date().toISOString();
+      if(r.repeat==='daily'){
+        const next = new Date(r.timeISO); next.setDate(next.getDate()+1); r.timeISO = next.toISOString();
+      } else {
+        r.active = false;
+      }
+      save(); renderList(); hideModal();
+    });
+    btnSnooze.addEventListener('click', ()=>{
+      if(!currentAlarm) return hideModal();
+      const idx = reminders.findIndex(x=>x.id===currentAlarm); if(idx===-1) return hideModal();
+      const r = reminders[idx];
+      const dt = new Date(); dt.setMinutes(dt.getMinutes()+5);
+      r.timeISO = dt.toISOString();
+      save(); renderList(); hideModal();
+    });
+    btnDismiss.addEventListener('click', ()=>{
+      if(!currentAlarm) return hideModal();
+      const idx = reminders.findIndex(x=>x.id===currentAlarm); if(idx===-1) return hideModal();
+      const r = reminders[idx];
+      r.lastTriggeredISO = new Date().toISOString();
+      if(r.repeat==='daily'){
+        const next = new Date(r.timeISO); next.setDate(next.getDate()+1); r.timeISO = next.toISOString();
+      } else {
+        r.active = false;
+      }
+      save(); renderList(); hideModal();
+    });
+
+    setInterval(()=>{
+      const now = new Date();
+      reminders.forEach(r=>{
+        if(!r.active) return;
+        const target = new Date(r.timeISO);
+        const last = r.lastTriggeredISO ? new Date(r.lastTriggeredISO) : null;
+        if(now >= target){
+          const recentlyTriggered = last && (now - last) < 60000;
+          if(!recentlyTriggered && currentAlarm !== r.id){
+            showModal(r);
+          }
+        }
+      })
+    }, 1000);
+
+    if('Notification' in window){
+      if(Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
+    }
+    const originalShowModal = showModal;
+    showModal = function(rem){
+      try{ if(Notification.permission === 'granted'){
+        const notif = new Notification('Medicine Reminder', { body: rem.med + ' • ' + new Date(rem.timeISO).toLocaleTimeString(), tag: rem.id });
+        notif.onclick = ()=> window.focus();
+      }}catch(e){}
+      originalShowModal(rem);
+    }
+    document.addEventListener('click', ()=>{ if(!audioCtx) initAudio(); }, {once:true});
+  </script>
+</body>
+</html>
